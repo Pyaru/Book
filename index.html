@@ -278,7 +278,33 @@ audio{height:34px;max-width:42vw}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
 <script>
-
+/* ============ কনফিগ ============ */
+const SHEET_ID   = '1A6uF_E2i0Jrnz9TpP2IVfJb26QkVJbbYtZFoPWPzSa4';   // শিটের URL-এ /d/ এবং /edit-এর মাঝের অংশ
+const SHEET_NAME = 'Books';                      // ট্যাবের নাম
+const PROXY_URL  = 'https://script.google.com/macros/s/AKfycbwN4zw8NssANxMCORG_zOcgmSPx-tHnFO1M9zXMwh9sW6FolsIQu81G5fQtcL5hzSAl/exec';                          // Apps Script প্রক্সির /exec লিংক (জনপ্রিয় বইয়ের গণনা + শেষ ভরসার প্রক্সি)
+const FAST_PROXY = 'https://flat-boat-9073.pearu86.workers.dev';                          // Cloudflare Worker লিংক (worker.js) — CORS আটকালে এটাই সবচেয়ে দ্রুত। না থাকলে ফাঁকা রাখুন
+const NEW_COUNT  = 10;                          // শিটের শেষ কতটা বই "নতুন" ধরা হবে
+// কুরআনের শিট: ফাঁকা রাখলে উপরের SHEET_ID-র ভেতরেই QURAN_SHEET_NAME নামের ট্যাব ধরা হবে
+const QURAN_SHEET_ID   = '1A6uF_E2i0Jrnz9TpP2IVfJb26QkVJbbYtZFoPWPzSa4';                    // কুরআনের আলাদা ফাইল হলে তার আইডি
+const QURAN_SHEET_NAME = 'alquran';               // কুরআনের ট্যাবের নাম (হুবহু)
+// শিটের ক্যাটাগরি (বাঁয়ে) → পেজে যে নামে দেখাবে (ডানে)। বড়/ছোট হাতের অক্ষর কোনো ব্যাপার না।
+// তালিকায় না থাকা ক্যাটাগরি শিটের নামেই দেখাবে। ড্রপডাউনে এই ক্রমেই আসবে।
+const CAT_LABELS = {
+  'bro':           'ইসলামী ভাইদের বয়ান',
+  'bro (older)':   'ইসলামী ভাইদের বয়ান (পুরাতন)',
+  'event':         'ওভারসিজ ইভেন্টের বয়ান',
+  'event (older)': 'ইভেন্টের বয়ান (পুরাতন)',
+  'juma':          'জুমার বয়ান',
+  'sis':           'ইসলামী বোনদের বয়ান',
+  'sis (older)':   'ইসলামী বোনদের বয়ান (পুরাতন)'
+};
+// মেনুর "যোগাযোগ"-এ যা দেবেন সেটাই দেখাবে; ফাঁকা রাখলে ওই লাইন আসবে না
+const CONTACT = {
+  whatsapp: '96897657655',   // দেশের কোডসহ নম্বর, শুধু সংখ্যা। যেমন 96891234567
+  email:    'pearu86@gmail.com',   // যেমন info@example.com
+  link:     'https://www.facebook.com/share/19aWXxaar9/'    // ফেসবুক পেজ / ওয়েবসাইট ইত্যাদির লিংক
+};
+/* ================================= */
 
 /*HELPERS*/
 // বইয়ের লিংক থেকে ছোট স্থায়ী আইডি (?b=... লিংকের জন্য)
