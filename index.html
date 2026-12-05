@@ -56,6 +56,15 @@ body.vq #cat,body.vq #types,body.vq #weeklyBox,body.vq #resumeBox{display:none}
 #resumeBox:empty{padding:0}
 .wk{margin:12px auto 0;max-width:900px;border-radius:16px;padding:16px;color:#fff;position:relative;overflow:hidden;background:linear-gradient(135deg,#0f6e4c,#17996a);box-shadow:0 6px 18px #0f6e4c40;border:2px solid #e8c15c}
 #weeklyBox{max-width:900px;margin:0 auto;padding:0 12px}#weeklyBox:empty{display:none}
+.sl{position:relative;margin-top:12px;border-radius:16px;overflow:hidden;border:2px solid #e8c15c;box-shadow:0 6px 18px #0f6e4c30;background:#0f6e4c}
+.sl .tr{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.sl .tr::-webkit-scrollbar{display:none}
+.sl .sd{flex:0 0 100%;scroll-snap-align:start;min-height:190px;aspect-ratio:16/9;position:relative;display:flex}
+.sl .sd.img{cursor:pointer}.sl .sd img{width:100%;height:100%;object-fit:cover;display:block}
+.sl .sd .wk{margin:0;border:0;border-radius:0;box-shadow:none;width:100%;display:flex;flex-direction:column;justify-content:center}
+.sl .dots{position:absolute;left:0;right:0;bottom:6px;display:flex;justify-content:center;gap:6px;pointer-events:none}
+.sl .dots i{width:7px;height:7px;border-radius:50%;background:#ffffff80;transition:.2s;pointer-events:auto;cursor:pointer;box-shadow:0 0 2px #0006}
+.sl .dots i.on{background:#fff;width:18px;border-radius:4px}
 .wk:before{content:"";position:absolute;right:-30px;top:-30px;width:120px;height:120px;border-radius:50%;background:#ffffff14}
 .wk small{display:block;color:#f3d57c;font-weight:700}.wk b{display:block;font-size:20px;line-height:1.4;margin:6px 0 4px}
 .wk .m{font-size:12.5px;opacity:.85}.wk .row{display:flex;gap:8px;margin-top:12px}
@@ -282,10 +291,14 @@ audio{height:34px;max-width:42vw}
 const SHEET_ID   = '1A6uF_E2i0Jrnz9TpP2IVfJb26QkVJbbYtZFoPWPzSa4';   // শিটের URL-এ /d/ এবং /edit-এর মাঝের অংশ
 const SHEET_NAME = 'Books';                      // ট্যাবের নাম
 const PROXY_URL  = 'https://script.google.com/macros/s/AKfycbwN4zw8NssANxMCORG_zOcgmSPx-tHnFO1M9zXMwh9sW6FolsIQu81G5fQtcL5hzSAl/exec';                          // Apps Script প্রক্সির /exec লিংক (জনপ্রিয় বইয়ের গণনা + শেষ ভরসার প্রক্সি)
+const DRIVE_KEY = '';                           // Google Drive-এর ফাইলের জন্য API Key (ফাঁকা থাকলে Drive লিংক প্রক্সি দিয়ে খুলবে — ধীর)
 const FAST_PROXY = 'https://flat-boat-9073.pearu86.workers.dev';                          // Cloudflare Worker লিংক (worker.js) — CORS আটকালে এটাই সবচেয়ে দ্রুত। না থাকলে ফাঁকা রাখুন
 const NEW_COUNT  = 10;                          // শিটের শেষ কতটা বই "নতুন" ধরা হবে
 // কুরআনের শিট: ফাঁকা রাখলে উপরের SHEET_ID-র ভেতরেই QURAN_SHEET_NAME নামের ট্যাব ধরা হবে
 const QURAN_SHEET_ID   = '1A6uF_E2i0Jrnz9TpP2IVfJb26QkVJbbYtZFoPWPzSa4';                    // কুরআনের আলাদা ফাইল হলে তার আইডি
+const SLIDES_SHEET_NAME = 'Slides';             // হোম পেজের স্লাইডের ট্যাব (A=ছবির নাম/লিংক, B=ক্লিকে কোথায় যাবে, C=শিরোনাম, D=শুরু, E=শেষ, F=ক্রম)। ট্যাব না থাকলে শুধু সাপ্তাহিক বই দেখাবে
+const SLIDES_DIR = 'slides/';                   // ছবির ফোল্ডার (index.html-এর পাশে)
+const SLIDE_MS = 5000;                          // কত মিলিসেকেন্ড পর পরের স্লাইড
 const QURAN_SHEET_NAME = 'alquran';               // কুরআনের ট্যাবের নাম (হুবহু)
 // শিটের ক্যাটাগরি (বাঁয়ে) → পেজে যে নামে দেখাবে (ডানে)। বড়/ছোট হাতের অক্ষর কোনো ব্যাপার না।
 // তালিকায় না থাকা ক্যাটাগরি শিটের নামেই দেখাবে। ড্রপডাউনে এই ক্রমেই আসবে।
@@ -601,6 +614,7 @@ async function loadQuran(){
 function refreshView(){if(view==='quran')renderQuran();else if(books.length)apply()}
 async function init(){
   const p1=loadSheet(),p2=loadQuran();
+  p1.then(()=>loadSlides());
   await p1;
   const id=new URLSearchParams(location.search).get('b');     // বইয়ের নিজস্ব লিংক
   if(id){
@@ -612,16 +626,83 @@ async function init(){
 
 /* ===== তালিকা ===== */
 const bn=n=>Number(n).toLocaleString('bn-BD',{useGrouping:false});
+/* ===== হোম স্লাইডার: ১ম স্লাইড সাপ্তাহিক বই, তারপর শিটের Slides ট্যাবের ছবিগুলো ===== */
+let SLIDES=[],SLT=null;
+function parseDay(v){                                    // শিটের তারিখ: Date(y,m,d) / ২৩/১১/২০২৬ / 2026-11-23
+  v=String(v||'').trim();if(!v)return null;
+  let m=v.match(/^Date\((\d+),(\d+),(\d+)/);if(m)return new Date(+m[1],+m[2],+m[3]);
+  v=v.replace(/[০-৯]/g,c=>'০১২৩৪৫৬৭৮৯'.indexOf(c));
+  m=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return new Date(+m[1],+m[2]-1,+m[3]);
+  m=v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);if(m)return new Date(+m[3],+m[2]-1,+m[1]);
+  return null;
+}
+async function loadSlides(){
+  if(!SLIDES_SHEET_NAME)return;
+  let rows=null;
+  try{
+    const url=`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&headers=1&sheet=${encodeURIComponent(SLIDES_SHEET_NAME)}`;
+    const t=await (await fetch(url)).text();
+    const j=JSON.parse(t.substring(t.indexOf('(')+1,t.lastIndexOf(')')));
+    const cell=(r,i)=>{const c=(r.c||[])[i];return c&&c.v!=null?String(c.v).trim():''};
+    rows=j.table.rows.map((r,i)=>({img:cell(r,0),to:cell(r,1),title:cell(r,2),from:cell(r,3),until:cell(r,4),ord:parseFloat(cell(r,5)),i})).filter(x=>x.img);
+    store('mk_slides',rows);
+  }catch(e){rows=load('mk_slides',null)}
+  if(!rows)return;
+  const today=new Date();today.setHours(0,0,0,0);
+  SLIDES=rows.filter(x=>{const a=parseDay(x.from),b=parseDay(x.until);return !(a&&today<a)&&!(b&&today>b)})
+    .sort((a,b)=>((isNaN(a.ord)?1e9:a.ord)-(isNaN(b.ord)?1e9:b.ord))||a.i-b.i);
+  SLIDES.forEach(x=>{x.src=/^https?:\/\//i.test(x.img)?x.img:SLIDES_DIR+x.img});
+  if(view==='books'&&mode==='all')renderWeekly();
+}
+function slideGo(x){
+  const t=x.to;if(!t)return;
+  const b=BYLINK.get(t)||ALLB.find(z=>z.id===t||z.id===t.replace(/^.*[?&]b=/,''));
+  if(b){openBook(b,0);return}
+  if(/^https?:\/\//i.test(t))window.open(t,'_blank','noopener');
+}
 function renderWeekly(){
+  clearInterval(SLT);
   const box=$('weeklyBox');box.innerHTML='';
-  if(!WK||view!=='books'||mode!=='all'||$('q').value.trim()||$('cat').value||typeF)return;
-  const d=document.createElement('div');d.className='wk';
-  d.innerHTML='<small>⭐ এই সপ্তাহের পাঠ</small><b></b><div class="m"></div><div class="row"><button class="b1">📖 এখনই পড়ুন</button></div>';
-  d.querySelector('b').textContent=WK.name;
-  d.querySelector('.m').textContent=[WK.weekly&&WK.weekly.length<40?'সপ্তাহ: '+WK.weekly:'',WK.audio?'🎧 অডিওসহ':''].filter(Boolean).join(' • ');
-  d.querySelector('.b1').onclick=()=>openBook(WK,0);
-  if(WK.audio){const b=document.createElement('button');b.className='b2';b.textContent='🎧 শুনুন';b.onclick=()=>{openBook(WK,0);try{$('aud').play().catch(()=>{})}catch(e){}};d.querySelector('.row').appendChild(b)}
-  box.appendChild(d);
+  if(view!=='books'||mode!=='all'||$('q').value.trim()||$('cat').value||typeF)return;
+  const slides=[];
+  if(WK){
+    const d=document.createElement('div');d.className='sd';
+    d.innerHTML='<div class="wk"><small>⭐ এই সপ্তাহের পাঠ</small><b></b><div class="m"></div><div class="row"><button class="b1">📖 এখনই পড়ুন</button></div></div>';
+    d.querySelector('b').textContent=WK.name;
+    d.querySelector('.m').textContent=[WK.weekly&&WK.weekly.length<40?'সপ্তাহ: '+WK.weekly:'',WK.audio?'🎧 অডিওসহ':''].filter(Boolean).join(' • ');
+    d.querySelector('.b1').onclick=()=>openBook(WK,0);
+    if(WK.audio){const b=document.createElement('button');b.className='b2';b.textContent='🎧 শুনুন';b.onclick=()=>{openBook(WK,0);try{$('aud').play().catch(()=>{})}catch(e){}};d.querySelector('.row').appendChild(b)}
+    slides.push(d);
+  }
+  SLIDES.forEach((x,k)=>{
+    const d=document.createElement('div');d.className='sd img';
+    const im=new Image();im.alt=x.title||'';im.decoding='async';if(slides.length>0)im.loading='lazy';im.src=x.src;
+    im.onerror=()=>{d.remove();sync()};                  // ছবি না পেলে ওই স্লাইড বাদ
+    d.appendChild(im);if(x.to)d.onclick=()=>{if(!drag)slideGo(x)};
+    slides.push(d);
+  });
+  if(!slides.length)return;
+  const sl=document.createElement('div');sl.className='sl';
+  const tr=document.createElement('div');tr.className='tr';slides.forEach(d=>tr.appendChild(d));
+  const dots=document.createElement('div');dots.className='dots';
+  sl.appendChild(tr);sl.appendChild(dots);box.appendChild(sl);
+  let cur=0,hold=0,drag=false;
+  const n=()=>tr.children.length;
+  function sync(){
+    dots.innerHTML='';if(n()<2)return;
+    for(let i=0;i<n();i++){const o=document.createElement('i');o.onclick=()=>go(i);dots.appendChild(o)}
+    mark();
+  }
+  function mark(){[...dots.children].forEach((o,i)=>o.classList.toggle('on',i===cur))}
+  function go(i){cur=(i+n())%n();tr.scrollTo({left:cur*tr.clientWidth,behavior:'smooth'});mark()}
+  let st;tr.addEventListener('scroll',()=>{clearTimeout(st);st=setTimeout(()=>{const w=tr.clientWidth||1;cur=Math.round(tr.scrollLeft/w);mark()},60);drag=true;clearTimeout(tr._d);tr._d=setTimeout(()=>drag=false,120)},{passive:true});
+  ['pointerdown','touchstart','mouseenter'].forEach(ev=>tr.addEventListener(ev,()=>{hold=Date.now()+8000},{passive:true}));
+  sync();
+  SLT=setInterval(()=>{
+    if(!tr.isConnected){clearInterval(SLT);return}
+    if(n()<2||document.hidden||Date.now()<hold||$('reader').classList.contains('open')||$('info').classList.contains('open'))return;
+    go(cur+1);
+  },SLIDE_MS);
 }
 function renderResume(){
   const box=$('resumeBox');box.innerHTML='';
